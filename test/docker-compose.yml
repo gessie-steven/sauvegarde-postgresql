@@ -1,0 +1,22 @@
+# Environnement du test de bout en bout : une base PostgreSQL 16 avec des données fictives.
+# Le mot de passe ci-dessous ne sert qu'à ce test local et jetable.
+name: sauvegarde-postgresql-test
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: sauvegarde-test-db
+    environment:
+      POSTGRES_DB: ma_base
+      POSTGRES_USER: app_user
+      POSTGRES_PASSWORD: mot-de-passe-de-test
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      # localhost et non le socket : on attend le vrai serveur, pas celui de l'initialisation.
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "app_user", "-d", "ma_base"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

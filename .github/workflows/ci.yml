@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: shellcheck et syntaxe
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: shellcheck
+        run: shellcheck backup.sh restore-test.sh test/run-e2e.sh
+
+      - name: bash -n
+        run: |
+          for f in backup.sh restore-test.sh test/run-e2e.sh; do
+            bash -n "$f"
+          done
+
+  e2e:
+    name: test de bout en bout
+    needs: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer rclone et le client PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rclone postgresql-client
+
+      - name: Sauvegarde, rotation puis restauration
+        run: ./test/run-e2e.sh

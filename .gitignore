@@ -1,0 +1,17 @@
+# Configurations réelles : jamais dans le dépôt (seul le modèle est versionné)
+*.env
+!backup.env.example
+.pgpass
+rclone.conf
+
+# Archives et empreintes
+*.dump
+*.dump.partial
+*.sha256
+*.tar.gz
+
+# Dossiers temporaires des tests
+test/.tmp/
+
+# Système
+.DS_Store
