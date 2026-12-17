@@ -33,6 +33,11 @@ has_remote() { rclone lsf --files-only "${2:-$REMOTE}" | grep -Fxq "$1"; }
 cleanup() {
   local status=$?
   if [ "$status" -ne 0 ]; then
+    for log in "$T"/*.log; do
+      [ -f "$log" ] || continue
+      printf '\n--- %s ---\n' "$(basename "$log")" >&2
+      tail -20 "$log" >&2
+    done
     echo "Journal de la base de test :" >&2
     "${COMPOSE[@]}" logs --tail 30 db >&2 || true
   fi
@@ -116,7 +121,12 @@ ok "sha256sum -c réussit après téléchargement"
 
 # ---------------------------------------------------------------------------
 say "2. Verrou : deux sauvegardes ne tournent jamais en même temps"
-flock "$T/local/.backup.lock" sleep 15 &
+# « exec sleep » : le processus tué est celui qui tient le verrou, qui est donc vraiment libéré.
+(
+  exec 8>"$T/local/.backup.lock"
+  flock 8
+  exec sleep 30
+) &
 HOLDER=$!
 sleep 1
 if "$ROOT/backup.sh" --config "$CONFIG" >"$T/verrou.log" 2>&1; then
