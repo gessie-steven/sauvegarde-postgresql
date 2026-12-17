@@ -93,10 +93,15 @@ say "1. Première sauvegarde"
 LATEST="$(dumps | tail -1)"
 [ -n "$LATEST" ] || fail "aucune archive sur le stockage"
 ok "archive envoyée : $LATEST"
-has_remote "$LATEST.sha256" && ok "empreinte envoyée" || fail "empreinte absente"
-[ -s "$T/local/$LATEST" ] && ok "copie locale conservée" || fail "copie locale absente"
-rclone lsf --files-only "$SECRETS_REMOTE" | grep -q '^ma_base-secrets-.*\.tar\.gz$' &&
-  ok "secrets envoyés à part" || fail "secrets absents de $SECRETS_REMOTE"
+has_remote "$LATEST.sha256" ||
+  fail "empreinte absente"
+ok "empreinte envoyée"
+[ -s "$T/local/$LATEST" ] ||
+  fail "copie locale absente"
+ok "copie locale conservée"
+rclone lsf --files-only "$SECRETS_REMOTE" | grep -q '^ma_base-secrets-.*\.tar\.gz$' ||
+  fail "secrets absents de $SECRETS_REMOTE"
+ok "secrets envoyés à part"
 if grep -rqa 'PGDMP' "$T/stockage" || find "$T/stockage" -name '*ma_base*' | grep -q .; then
   fail "des données ou des noms de fichiers sont stockés en clair"
 fi
@@ -105,8 +110,9 @@ ok "stockage chiffré : ni contenu ni nom de fichier en clair"
 # L'empreinte doit se vérifier après téléchargement, comme dans docs/RESTAURATION.md.
 rclone copy "$REMOTE/$LATEST" "$T/verif/"
 rclone copy "$REMOTE/$LATEST.sha256" "$T/verif/"
-(cd "$T/verif" && sha256sum -c "$LATEST.sha256" >/dev/null) &&
-  ok "sha256sum -c réussit après téléchargement" || fail "sha256sum -c échoue"
+(cd "$T/verif" && sha256sum -c "$LATEST.sha256" >/dev/null) ||
+  fail "sha256sum -c échoue"
+ok "sha256sum -c réussit après téléchargement"
 
 # ---------------------------------------------------------------------------
 say "2. Verrou : deux sauvegardes ne tournent jamais en même temps"
@@ -116,7 +122,9 @@ sleep 1
 if "$ROOT/backup.sh" --config "$CONFIG" >"$T/verrou.log" 2>&1; then
   fail "une seconde sauvegarde a démarré malgré le verrou"
 fi
-grep -q 'déjà en cours' "$T/verrou.log" && ok "seconde exécution refusée" || fail "message de verrou absent"
+grep -q 'déjà en cours' "$T/verrou.log" ||
+  fail "message de verrou absent"
+ok "seconde exécution refusée"
 kill "$HOLDER" 2>/dev/null || true
 wait "$HOLDER" 2>/dev/null || true
 
@@ -133,10 +141,12 @@ BEFORE="$(dumps | wc -l)"
 ok "$BEFORE archives sur le stockage avant rotation"
 
 "$ROOT/backup.sh" --config "$CONFIG" --dry-run >"$T/simulation.log" 2>&1
-grep -q 'Supprimerait' "$T/simulation.log" && ok "--dry-run annonce les suppressions" ||
+grep -q 'Supprimerait' "$T/simulation.log" ||
   fail "--dry-run n'annonce rien"
-[ "$(dumps | wc -l)" -eq "$BEFORE" ] && ok "--dry-run n'a rien supprimé ni envoyé" ||
+ok "--dry-run annonce les suppressions"
+[ "$(dumps | wc -l)" -eq "$BEFORE" ] ||
   fail "--dry-run a modifié le stockage"
+ok "--dry-run n'a rien supprimé ni envoyé"
 
 "$ROOT/backup.sh" --config "$CONFIG"
 AFTER="$(dumps | wc -l)"
@@ -144,7 +154,6 @@ ok "$AFTER archives après rotation"
 [ "$AFTER" -le $((7 + 4 + 6)) ] || fail "trop d'archives conservées ($AFTER)"
 [ "$AFTER" -ge 7 ] || fail "pas assez d'archives conservées ($AFTER)"
 
-NEWEST="$(dumps | tail -1)"
 for i in $(seq 1 5); do
   name="ma_base-$(date -d "-$i day" '+%Y-%m-%d')_0300.dump"
   has_remote "$name" || fail "archive quotidienne récente supprimée : $name"
@@ -172,8 +181,9 @@ while IFS= read -r sum; do
   has_remote "${sum%.sha256}" || fail "empreinte orpheline : $sum"
 done < <(rclone lsf --files-only --include 'ma_base-*.dump.sha256' "$REMOTE")
 ok "chaque archive conservée a son empreinte, aucune empreinte orpheline"
-has_remote notes.txt && ok "les fichiers sans rapport ne sont jamais touchés" ||
+has_remote notes.txt ||
   fail "notes.txt a été supprimé"
+ok "les fichiers sans rapport ne sont jamais touchés"
 
 # ---------------------------------------------------------------------------
 say "4. Sauvegarde via docker exec (DOCKER_CONTAINER)"
@@ -186,8 +196,12 @@ ok "sauvegarde réussie en passant par le conteneur"
 # ---------------------------------------------------------------------------
 say "5. Test de restauration sur la dernière archive"
 "$ROOT/restore-test.sh" --config "$CONFIG" | tee "$T/restauration.log"
-grep -q 'Restauration OK' "$T/restauration.log" && ok "restore-test.sh réussit" || fail "restore-test.sh"
-grep -q 'clients : 3 ligne' "$T/restauration.log" && ok "comptages vérifiés" || fail "comptages absents"
+grep -q 'Restauration OK' "$T/restauration.log" ||
+  fail "restore-test.sh"
+ok "restore-test.sh réussit"
+grep -q 'clients : 3 ligne' "$T/restauration.log" ||
+  fail "comptages absents"
+ok "comptages vérifiés"
 
 # ---------------------------------------------------------------------------
 say "6. Une archive corrompue doit faire échouer le test"
@@ -205,7 +219,9 @@ rclone copy "$T/corrompues/$FUTURE.sha256" "$REMOTE"
 if "$ROOT/restore-test.sh" --config "$CONFIG" >"$T/corrompue-a.log" 2>&1; then
   fail "restore-test.sh a accepté une archive dont l'empreinte ne correspond pas"
 fi
-grep -q 'empreinte' "$T/corrompue-a.log" && ok "empreinte fausse détectée" || fail "message d'empreinte absent"
+grep -q 'empreinte' "$T/corrompue-a.log" ||
+  fail "message d'empreinte absent"
+ok "empreinte fausse détectée"
 
 # b) archive tronquée avec une empreinte recalculée : la restauration doit échouer.
 head -c 300 "$T/corrompues/$REAL" >"$T/corrompues/$FUTURE"
@@ -230,6 +246,8 @@ done
 if "$ROOT/restore-test.sh" --config "$T/backup-age.env" >"$T/age.log" 2>&1; then
   fail "restore-test.sh a accepté une archive trop ancienne"
 fi
-grep -q 'ne tourne plus' "$T/age.log" && ok "archive trop ancienne détectée" || fail "message d'âge absent"
+grep -q 'ne tourne plus' "$T/age.log" ||
+  fail "message d'âge absent"
+ok "archive trop ancienne détectée"
 
 printf '\nTest de bout en bout réussi : %s vérifications.\n' "$PASSED"
