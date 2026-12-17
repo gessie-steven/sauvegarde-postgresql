@@ -255,6 +255,10 @@ upload_pair() {
 
 contains() { case " $1 " in *" $2 "*) return 0 ;; esac; return 1; }
 
+# Vrai si la liste (une entrée par ligne) contient exactement cette ligne. Pas de
+# « … | grep -q » : sous pipefail, l'arrêt anticipé de grep peut donner un faux « absent ».
+has_line() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
+
 # Rotation « grand-père, père, fils » dans un seul dossier plat.
 # $1 stockage, $2 préfixe des noms, $3 extension, $4 archive à ne jamais supprimer.
 rotate_remote() {
@@ -271,7 +275,7 @@ rotate_remote() {
   while IFS= read -r name; do
     [[ $name =~ $re ]] && archives="$archives$name"$'\n'
   done <<<"$listing"
-  if [ "$DRY_RUN" -eq 1 ] && ! printf '%s' "$archives" | grep -Fxq "$current"; then
+  if [ "$DRY_RUN" -eq 1 ] && ! has_line "$archives" "$current"; then
     archives="$archives$current"$'\n'
   fi
   if [ -z "$archives" ]; then
@@ -319,7 +323,7 @@ rotate_remote() {
   while IFS= read -r name; do
     case "$name" in *"$ext.sha256") ;; *) continue ;; esac
     [[ ${name%.sha256} =~ $re ]] || continue
-    printf '%s' "$archives" | grep -Fxq "${name%.sha256}" && continue
+    has_line "$archives" "${name%.sha256}" && continue
     delete_remote_file "$remote" "$name" sha
   done <<<"$listing"
 
@@ -332,7 +336,7 @@ delete_remote_file() {
   for target in "$name" "$name.sha256"; do
     [ "$only" != sha ] || [ "$target" = "$name" ] || continue
     if [ "$only" != sha ] && [ "$target" = "$name.sha256" ] &&
-      ! printf '%s\n' "$listing" | grep -Fxq "$target"; then
+      ! has_line "$listing" "$target"; then
       continue
     fi
     if [ "$DRY_RUN" -eq 1 ]; then

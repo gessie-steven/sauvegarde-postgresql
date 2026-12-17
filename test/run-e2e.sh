@@ -28,7 +28,13 @@ fail() {
   exit 1
 }
 dumps() { rclone lsf --files-only --include 'ma_base-*.dump' "$REMOTE" | sort; }
-has_remote() { rclone lsf --files-only "${2:-$REMOTE}" | grep -Fxq "$1"; }
+# Liste d'abord, cherche ensuite : « rclone … | grep -q » sous pipefail peut répondre
+# « absent » à tort (grep s'arrête tôt, rclone reçoit SIGPIPE).
+has_remote() {
+  local listing
+  listing="$(rclone lsf --files-only "${2:-$REMOTE}")" || return 1
+  printf '%s\n' "$listing" | grep -Fx -- "$1" >/dev/null
+}
 
 cleanup() {
   local status=$?
@@ -104,10 +110,10 @@ ok "empreinte envoyée"
 [ -s "$T/local/$LATEST" ] ||
   fail "copie locale absente"
 ok "copie locale conservée"
-rclone lsf --files-only "$SECRETS_REMOTE" | grep -q '^ma_base-secrets-.*\.tar\.gz$' ||
+rclone lsf --files-only "$SECRETS_REMOTE" | grep '^ma_base-secrets-.*\.tar\.gz$' >/dev/null ||
   fail "secrets absents de $SECRETS_REMOTE"
 ok "secrets envoyés à part"
-if grep -rqa 'PGDMP' "$T/stockage" || find "$T/stockage" -name '*ma_base*' | grep -q .; then
+if grep -rqa 'PGDMP' "$T/stockage" || [ -n "$(find "$T/stockage" -name '*ma_base*')" ]; then
   fail "des données ou des noms de fichiers sont stockés en clair"
 fi
 ok "stockage chiffré : ni contenu ni nom de fichier en clair"
